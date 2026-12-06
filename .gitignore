@@ -1,0 +1,8 @@
+/.cpcache/
+/.shadow-cljs/
+/node_modules/
+/public/js/
+/*.zip
+/*:Zone.Identifier
+/MODULE_*.md
+/clj-stack-guide.md
