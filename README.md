@@ -1,60 +1,60 @@
 # ababanov/my-repo
 
-**Выдача инструментов в мастерской · Clojure**
+**Workshop tool lending in Clojure and ClojureScript**
 
-За два года работы я привык формулировать бизнес-правило как преобразование данных. На входе у меня текущее состояние, заявка и дата выдачи. На выходе — новое состояние или причина, по которой заявку нельзя принять. Здесь я показываю этот подход на небольшом примере: в мастерской осталась одна дрель, а заявок на неё две.
+Over two years of working with Clojure, I got into the habit of expressing business rules as data transformations. A checkout takes the current inventory, a request, and the checkout date. It returns either the updated state or a reason to decline the request. This demo follows two requests for the workshop's last drill.
 
-## Как я строю сценарий
+## How I model a checkout
 
-| Код | Что здесь видно |
+| Code | Responsibility |
 | --- | --- |
-| [`loans.cljc`](src/ababanov/my_repo/loans.cljc) | `checkout` проверяет остаток и срок возврата, затем собирает новую карту состояния. Дату передаю аргументом, поэтому один и тот же пример можно воспроизвести в REPL. |
-| [`result.cljc`](src/ababanov/my_repo/result.cljc) | Успех и отказ представлены обычными картами. `and-then` передаёт значение дальше при успехе и сохраняет исходную причину при отказе. |
-| [`memory.clj`](src/ababanov/my_repo/memory.clj) | Хранилище отвечает за запись. Если состояние успело измениться, оно вычисляет решение заново на свежих данных. Две заявки не могут забрать последний экземпляр одновременно. |
+| [`loans.cljc`](src/ababanov/my_repo/loans.cljc) | `checkout` checks stock and the due date, then builds a new state map. I pass in the current date so I can reproduce the same scenario in the REPL. |
+| [`result.cljc`](src/ababanov/my_repo/result.cljc) | Success and rejection are plain maps. `and-then` passes the successful value to the next step or returns the original rejection. |
+| [`memory.clj`](src/ababanov/my_repo/memory.clj) | The store commits the state change. If another checkout changes the state first, the store runs the decision again against the latest snapshot. That keeps two requests from claiming the same last item. |
 
-Доменная функция возвращает и обновлённый остаток, и запись о выдаче. Хранилище применяет их одним изменением состояния, а вызывающая сторона получает только оформленную выдачу или причину отказа.
+The domain function returns both the updated stock and the loan record. The store commits them in a single update and returns the loan or the rejection to the caller.
 
-## Попробовать
+## Run the demos
 
-### Интерфейс на re-frame
+### re-frame interface
 
 ```sh
 npm ci
 clojure -M:ui watch browser
 ```
 
-Откройте [localhost:8080](http://localhost:8080), выберите инструмент и оформите выдачу. Интерфейс меняет остаток, показывает результат и добавляет запись в журнал. Состояние хранится в браузере до перезагрузки страницы.
+Open [localhost:8080](http://localhost:8080), select a tool, and check it out. The Russian-language interface updates the stock count, shows the result, and adds a successful checkout to the loan history. Reloading the page resets the browser state.
 
-[События re-frame](src/ababanov/my_repo/ui/events.cljs) передают заявку в ту же чистую функцию `checkout`, что и CLI. [Подписки](src/ababanov/my_repo/ui/subs.cljs) вычисляют остатки и журнал, а [представление Reagent](src/ababanov/my_repo/ui/views.cljs) отображает эти данные.
+The re-frame event handlers call the same pure `checkout` function as the CLI. Subscriptions derive stock counts and loan history, and Reagent renders them. [Events](src/ababanov/my_repo/ui/events.cljs) · [Subscriptions](src/ababanov/my_repo/ui/subs.cljs) · [Views](src/ababanov/my_repo/ui/views.cljs)
 
-### Демонстрация бэкенда
+### Backend demo
 
-Запустите из корня проекта с установленным Clojure CLI.
+Run from the project root with the Clojure CLI installed.
 
 ```sh
 clojure -M:stack
 ```
 
-Первая заявка получает `:ok`, вторая — `:rejected` с причиной `:out-of-stock`. Демо выводит результаты в JSON, отчёт о выдаче в CSV и HTML и счётчик попыток в формате Prometheus. Для запуска по умолчанию достаточно JVM и Clojure CLI. Короткий сценарий с выводом Clojure-карт запускается через `clojure -M:demo`.
+The first request returns `:ok`. The second returns `:rejected` with the reason `:out-of-stock`. The demo prints JSON results, a loan report in CSV and HTML, and a Prometheus counter for checkout attempts. The default run requires a JVM and the Clojure CLI. For a shorter demo that prints Clojure maps, run `clojure -M:demo`.
 
-## Как я подключаю библиотеки
+## How I use the libraries
 
-| Библиотеки | Где и для чего использую |
+| Libraries | Where I use them |
 | --- | --- |
-| Malli, clojure.java-time | Проверяю форму заявки и передаю дату в доменную функцию. [workshop.clj](src/ababanov/my_repo/workshop.clj) |
-| Cheshire, clj-http | Кодирую событие выдачи в JSON и перевожу HTTP-статус в результат доставки. [http_helpers.clj](src/ababanov/my_repo/http_helpers.clj) |
-| Postal, Promesa | После успешной записи запускаю письмо и вебхук параллельно. У каждого канала свой результат. [notifications.clj](src/ababanov/my_repo/notifications.clj) |
-| HoneySQL, next.jdbc | Собираю параметризованный запрос просроченных выдач и выполняю его в PostgreSQL. [reports.clj](src/ababanov/my_repo/reports.clj) |
-| data.csv, Hiccup | Из одних и тех же строк строю CSV и HTML-таблицу. [reports.clj](src/ababanov/my_repo/reports.clj) |
-| Iapetos | Считаю успешные выдачи и отказы через метрику с меткой `outcome`. [workshop.clj](src/ababanov/my_repo/workshop.clj) |
+| Malli, clojure.java-time | I validate the request and pass a date to the domain function. [workshop.clj](src/ababanov/my_repo/workshop.clj) |
+| Cheshire, clj-http | I encode the checkout event as JSON and map the HTTP status to a delivery result. [http_helpers.clj](src/ababanov/my_repo/http_helpers.clj) |
+| Postal, Promesa | After the store commits a loan, I send the email and webhook concurrently and report each delivery result separately. [notifications.clj](src/ababanov/my_repo/notifications.clj) |
+| HoneySQL, next.jdbc | I build a parameterized query for overdue loans and run it against PostgreSQL. [reports.clj](src/ababanov/my_repo/reports.clj) |
+| data.csv, Hiccup | I render the same report rows as CSV and as an HTML table. [reports.clj](src/ababanov/my_repo/reports.clj) |
+| Iapetos | I count successful and rejected checkouts using an `outcome` label. [workshop.clj](src/ababanov/my_repo/workshop.clj) |
 
-### Уведомления
+### Notifications
 
-По умолчанию оба канала возвращают `:preview`. Чтобы подключить тестовые приёмники, укажите SMTP-хост и порт через `WORKSHOP_SMTP_HOST` и `WORKSHOP_SMTP_PORT`, а адрес вебхука через `WORKSHOP_WEBHOOK_URL`. Почтовый адаптер использует тестовые адреса `workshop@example.test` и `sasha@example.test`.
+Both channels return `:preview` by default. To try delivery with test receivers, set `WORKSHOP_SMTP_HOST` and `WORKSHOP_SMTP_PORT` for SMTP, and `WORKSHOP_WEBHOOK_URL` for the webhook. The mail adapter uses `workshop@example.test` as the sender and `sasha@example.test` as the recipient.
 
-### Отчёт из PostgreSQL
+### PostgreSQL report
 
-В тестовой базе создайте таблицу и одну просроченную выдачу.
+Create the table and insert a sample overdue loan in a test database.
 
 ```sql
 CREATE TABLE workshop_loans (
@@ -70,14 +70,14 @@ INSERT INTO workshop_loans
 VALUES (101, 'drill', 'Саша', '2025-01-15', '2025-01-22');
 ```
 
-Передайте JDBC-адрес тестовой базы и дату среза. Если база требует учётные данные, задайте `WORKSHOP_DB_USER` и `WORKSHOP_DB_PASSWORD`. Команда печатает CSV с незакрытыми выдачами, срок которых уже прошёл.
+Pass the JDBC URL and the date to report on. If the database requires credentials, set `WORKSHOP_DB_USER` and `WORKSHOP_DB_PASSWORD`. The command prints a CSV of tools that are still checked out and were due before the specified date.
 
 ```sh
 clojure -M:stack 'jdbc:postgresql://localhost:5432/workshop' 2025-01-23
 ```
 
-Доступ к БД в этом примере показывает публичный стек HoneySQL и next.jdbc. В рабочем проекте `libox` подключался локальным JAR, поэтому для портфолио я выбрал этот стек. Разбор доменных функций и границ ввода-вывода вынесен в [clj-guide.md](clj-guide.md).
+The project at work loaded `libox` from a local JAR. For this portfolio example, I used HoneySQL and next.jdbc to demonstrate data access with public dependencies. I explain the domain functions and I/O boundaries in the [Clojure guide (in Russian)](clj-guide.md).
 
-## Происхождение и права
+## Origin and rights
 
-Примеры здесь отражают подходы, которые я применял за два года работы в Альконе. Все права на исходный рабочий код принадлежат Альконе. Для портфолио я воспроизвёл только те приёмы, которыми пользуюсь сам. Реализацию, предметную область и данные заменил демонстрационными.
+These examples reflect patterns I used during my two years at Alkona. Alkona owns all rights to the original production code. For this portfolio, I kept the techniques I use in my own work and rewrote the implementation around a fictional workshop with sample data.
